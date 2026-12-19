@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gramam Health Triage App</title>
+<meta name="claude:search" content="Prototype of an offline-first health triage app for village health workers (ASHA). The worker enters a patient, answers big yes/no symptom questions in English or Tamil, optionally adds temperature and SpO2, and gets a green, yellow or red result with an action. Also age-group rules, tap-to-count breath timer, Bluetooth thermometer, village cluster alerts, spoken home advice, voice answers, follow-ups, facility finder, 108 call and location sharing. Cases save offline and sync later. Similar to a community health worker decision-support app.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f8f7;--card:#fff;--tx:#14231e;--mu:#5b6b65;--ac:#0f766e;--ac2:#e0f2ef;--bd:#d9e2de;--g:#15803d;--gb:#dcfce7;--y:#a16207;--yb:#fef3c7;--r:#b91c1c;--rb:#fee2e2;--btn:#fff;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1715;--card:#17221f;--tx:#e6f0ec;--mu:#98aaa3;--ac:#2dd4bf;--ac2:#12332e;--bd:#2a3a35;--g:#4ade80;--gb:#12301c;--y:#fbbf24;--yb:#3a2d0b;--r:#f87171;--rb:#3d1414;--btn:#06201c}}
+:root[data-theme="dark"]{--bg:#0f1715;--card:#17221f;--tx:#e6f0ec;--mu:#98aaa3;--ac:#2dd4bf;--ac2:#12332e;--bd:#2a3a35;--g:#4ade80;--gb:#12301c;--y:#fbbf24;--yb:#3a2d0b;--r:#f87171;--rb:#3d1414;--btn:#06201c}
+*{box-sizing:border-box}html,body{margin:0}body{background:var(--bg);color:var(--tx);font:17px/1.45 system-ui,-apple-system,"Noto Sans Tamil",Segoe UI,sans-serif;max-width:560px;margin:0 auto;padding:14px}
+h1{font-size:19px;margin:0}h2{font-size:18px;margin:0 0 10px}.sub{color:var(--mu);font-size:13px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.tg{display:flex;gap:6px}.tg button{width:auto;padding:7px 11px;font-size:14px;background:var(--ac2);color:var(--ac)}.tg button.on{background:var(--ac);color:var(--btn)}
+select,input{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;width:100%}
+button{font:inherit;border:0;border-radius:12px;padding:14px;background:var(--ac);color:var(--btn);font-weight:700;cursor:pointer;width:100%}
+button.ghost{background:var(--ac2);color:var(--ac)}button:disabled{opacity:.45}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+label{font-size:13px;color:var(--mu);display:block;margin:8px 0 3px}.row{display:flex;gap:8px}.row>*{flex:1}
+.net{padding:8px 10px;border-radius:10px;font-size:13px;margin-bottom:10px;background:var(--ac2);display:flex;justify-content:space-between;align-items:center;gap:8px}.net select{width:auto;padding:6px}
+.net.off{background:var(--yb);color:var(--y)}
+.q{font-size:22px;font-weight:700;margin:6px 0 16px;min-height:80px}
+.yn{display:flex;gap:10px}.yn button{padding:22px;font-size:20px}.yn .no{background:var(--ac2);color:var(--ac)}.yn .yes{background:var(--r);color:#fff}
+.bar{height:6px;background:var(--bd);border-radius:6px;overflow:hidden;margin-bottom:12px}.bar i{display:block;height:100%;background:var(--ac)}
+.res{border-radius:16px;padding:20px;text-align:center;margin-bottom:12px}.res .ic{font-size:48px}.res h2{font-size:22px;margin:6px 0}
+.res.green{background:var(--gb);color:var(--g)}.res.yellow{background:var(--yb);color:var(--y)}.res.red{background:var(--rb);color:var(--r)}
+.rec{border-top:1px solid var(--bd);padding:9px 0;font-size:14px}.rec:first-of-type{border:0}
+.tag{font-size:11px;padding:2px 7px;border-radius:99px;margin-left:6px;font-weight:700}.tag.green{background:var(--gb);color:var(--g)}.tag.yellow{background:var(--yb);color:var(--y)}.tag.red{background:var(--rb);color:var(--r)}
+.st{font-size:11px;color:var(--mu)}
+.lk{display:block;text-align:center;padding:13px;border-radius:12px;margin-top:10px;font-weight:700;text-decoration:none;border:2px solid currentColor;color:inherit}</style>
+</head>
+<body>
+<header>
+  <div><h1 id="ttl"></h1><div class="sub" id="sb"></div></div>
+  <div class="tg"><button id="len">EN</button><button id="lta">தமிழ்</button></div>
+</header>
+<div class="net" id="net"><span id="nt"></span><select id="ns" aria-label="Network"><option value="1">Online</option><option value="0">Offline</option></select></div>
+<div id="app"></div>
+<section class="card"><h2 id="rh"></h2><div id="recs"></div><button class="ghost" id="sync" style="margin-top:10px"></button></section>
+
+<script>
+var L='en',online=true,recs=[],S={scr:'p',qi:0,ans:{},P:{},v:{}};
+var $=function(i){return document.getElementById(i)};
+try{var sv=localStorage.getItem('gh_recs');if(sv)recs=JSON.parse(sv)}catch(e){}
+function save(){try{localStorage.setItem('gh_recs',JSON.stringify(recs))}catch(e){}}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+var T={
+ttl:['Gramam Health Triage','கிராம சுகாதார பரிசோதனை'],sb:['For village health workers · works offline','கிராம சுகாதார பணியாளர்களுக்கு · இணையம் இல்லாமலும் இயங்கும்'],
+on:['Online: cases are sent to the doctor now','இணையம் உள்ளது: தகவல் உடனே மருத்துவருக்கு அனுப்பப்படும்'],off:['Offline: cases are saved on this phone','இணையம் இல்லை: தகவல் இந்த தொலைபேசியில் சேமிக்கப்படும்'],
+pt:['Patient details','நோயாளி விவரம்'],nm:['Name','பெயர்'],ag:['Age','வயது'],vl:['Village','கிராமம்'],pg:['Pregnant woman?','கர்ப்பிணியா?'],no:['No','இல்லை'],yes:['Yes','ஆம்'],
+st:['Start check','பரிசோதனையைத் தொடங்கு'],vt:['Vitals (optional)','உடல் அளவீடுகள் (விருப்பம்)'],tp:['Temperature °C','உடல் வெப்பநிலை °C'],sp:['SpO₂ %','SpO₂ %'],res:['See result','முடிவைப் பார்'],skip:['Skip','தவிர்'],
+sd:['Sent to doctor','மருத்துவருக்கு அனுப்பப்பட்டது'],sl:['Saved on phone, will sync','தொலைபேசியில் சேமிக்கப்பட்டது, பின்னர் அனுப்பப்படும்'],nw:['New patient','புதிய நோயாளி'],
+rh:['Cases','பதிவுகள்'],sy:['Sync pending cases','நிலுவை பதிவுகளை அனுப்பு'],ne:['No cases yet.','இதுவரை பதிவுகள் இல்லை.'],pd:['pending','நிலுவை'],sn:['sent','அனுப்பப்பட்டது'],
+why:['Why','காரணம்'],sv:['Speak','வாசி'],none:['No danger signs found','ஆபத்து அறிகுறிகள் இல்லை'],
+g:['Home care: rest, drink fluids, recheck in 2 days','வீட்டு பராமரிப்பு: ஓய்வு, நிறைய நீர், 2 நாட்களில் மீண்டும் பரிசோதிக்கவும்'],
+y:['Visit the health centre within 24 hours','24 மணி நேரத்திற்குள் ஆரம்ப சுகாதார நிலையத்திற்குச் செல்லுங்கள்'],
+r:['EMERGENCY: go to hospital now','அவசரம்: உடனே மருத்துவமனைக்குச் செல்லுங்கள்'],
+ag_g:['Doctor: home care advice confirmed.','மருத்துவர்: வீட்டு பராமரிப்பு ஆலோசனை உறுதி.'],
+ag_y:['Doctor: please visit the centre tomorrow. Medicine advice sent by SMS.','மருத்துவர்: நாளை சுகாதார நிலையம் வரவும். மருந்து விவரம் SMS-ல் அனுப்பப்பட்டது.'],
+ag_r:['Doctor: referral accepted. Arrange transport now.','மருத்துவர்: பரிந்துரை ஏற்கப்பட்டது. உடனே வாகன ஏற்பாடு செய்யவும்.']};
+Object.assign(T,{rr:['Breaths in 1 minute','1 நிமிடத்தில் மூச்சு எண்ணிக்கை'],c108:['Call 108 ambulance','108 ஆம்புலன்ஸை அழை'],c104:['Call 104 health helpline','104 சுகாதார உதவி எண்ணை அழை'],loc:['Share my location','என் இருப்பிடத்தைப் பகிர்'],locw:['Getting location…','இருப்பிடம் பெறப்படுகிறது…'],locf:['Location not available','இருப்பிடம் கிடைக்கவில்லை'],wa:['Send to doctor (WhatsApp)','மருத்துவருக்கு அனுப்பு (WhatsApp)'],sms:['Send by SMS','SMS மூலம் அனுப்பு'],hist:['Previous visits','முந்தைய பரிசோதனைகள்'],first:['First visit','முதல் பரிசோதனை'],fu:['Follow-ups due','தொடர் கவனிப்பு'],fud:['Check again on','மீண்டும் பார்க்க வேண்டிய நாள்'],due:['DUE','நேரம் வந்தது'],done:['Done','முடிந்தது'],day:['+1 day (demo)','+1 நாள் (சோதனை)']});
+var QC=[['fit','red',['Fits (convulsions)?','வலிப்பு வந்ததா?']],['indraw','red',['Chest pulling in when breathing?','மூச்சு விடும்போது மார்பு உள்ளிழுக்கப்படுகிறதா?']],['thin','yellow',['Very thin, or swollen feet?','மிகவும் மெலிந்துள்ளதா அல்லது கால்கள் வீங்கியுள்ளதா?']]];
+var FU={green:2,yellow:1,red:0},dayOff=0;
+function now(){return Date.now()+dayOff*864e5}
+function fdate(ts){return new Date(ts).toLocaleDateString([],{day:'numeric',month:'short'})}
+function summ(r){return 'Gramam: '+r.name+', '+r.age+', '+r.village+' - '+r.level.toUpperCase()+(r.flags.length?' ('+r.flags.join(', ')+')':'')+(r.loc?' GPS '+r.loc:'')}
+function lnk(){var m=encodeURIComponent(summ(S.cur));$('wa').href='https://wa.me/?text='+m;$('sm').href='sms:?&body='+m}
+function getLoc(){var e=$('lc');e.textContent=t('locw');try{navigator.geolocation.getCurrentPosition(function(p){S.cur.loc=p.coords.latitude.toFixed(4)+','+p.coords.longitude.toFixed(4);save();e.textContent='📍 '+S.cur.loc;lnk()},function(){e.textContent=t('locf')},{timeout:8000})}catch(x){e.textContent=t('locf')}}
+function vx(){$('vtp').parentNode.insertAdjacentHTML('beforeend','<button class="ghost" style="margin-top:6px" onclick="btt()">🌡️ '+t('btc')+'</button><div class="sub" id="bts"></div>');var rw=$('vtp').parentNode.parentNode,d=document.createElement('div');d.style.marginTop='10px';d.innerHTML='<label>'+t('rr')+'</label><input id="vrr" type="number" inputmode="numeric"><button class="ghost" style="margin-top:6px" onclick="bc()">🫁 '+t('bc')+'</button><div class="sub" id="bcs"></div>';rw.parentNode.insertBefore(d,rw.nextSibling)}
+function extra(){var r=S.cur,lv=r.level,h='',pv=recs.filter(function(x){return x!==r&&x.ts&&x.name.toLowerCase()===r.name.toLowerCase()&&x.village===r.village}).slice(-3).reverse();
+ h+='<div class="card"><div class="sub"><b>'+t('fud')+':</b> '+fdate(r.fu)+'</div><div class="sub" style="margin-top:8px"><b>'+t('hist')+':</b> '+(pv.length?pv.map(function(x){return fdate(x.ts)+' <span class="tag '+x.level+'">'+x.level.toUpperCase()+'</span>'}).join(' '):t('first'))+'</div>';
+ if(lv!=='green')h+='<a class="lk" style="background:'+(lv==='red'?'#c62828':'#b26a00')+';color:#fff;border-color:transparent" href="tel:'+(lv==='red'?'108':'104')+'" target="_top">📞 '+t(lv==='red'?'c108':'c104')+'</a>';
+ h+='<button class="ghost" style="margin-top:10px" onclick="getLoc()">📍 '+t('loc')+'</button><div class="sub" id="lc">'+(r.loc?'📍 '+r.loc:'')+'</div><a class="lk" id="wa" target="_blank" rel="noopener">💬 '+t('wa')+'</a><a class="lk" id="sm" target="_blank" rel="noopener">✉️ '+t('sms')+'</a></div>';
+ $('app').insertAdjacentHTML('beforeend',h+where(r)+home(r));lnk()}
+function due(){var h='<div class="rec"><b>⏰ '+t('fu')+'</b>',n=0;recs.forEach(function(r,i){if(r.fu&&!r.done&&r.fu<=now()){n++;h+='<div style="margin-top:8px">'+esc(r.name)+' <span class="tag '+r.level+'">'+r.level.toUpperCase()+'</span> <span class="st">'+t('due')+' · '+fdate(r.fu)+'</span> <button class="ghost" style="margin-top:6px" onclick="fdone('+i+')">'+t('done')+'</button></div>'}});
+ return h+(n?'':'<div class="st">—</div>')+'<button class="ghost" style="margin-top:8px" onclick="dayOff++;paintRecs()">⏩ '+t('day')+'</button>'+fmgr()+'</div>'}
+Object.assign(T,{grp:['Age group','வயது பிரிவு'],go:['Go to','செல்ல வேண்டிய இடம்'],near:['Find nearest on map','அருகிலுள்ளதை வரைபடத்தில் தேடு'],fh:['Nearby facilities','அருகிலுள்ள மருத்துவ நிலையங்கள்'],fadd:['Add','சேர்'],fnm:['Facility name','நிலையத்தின் பெயர்'],fph:['Phone','தொலைபேசி'],fll:['Location lat,lng (optional)','இடம் lat,lng (விருப்பம்)'],fnone:['Add your nearest PHC or hospital once. It then works offline.','அருகிலுள்ள PHC அல்லது மருத்துவமனையை ஒருமுறை சேர்க்கவும். பின்னர் இணையம் இல்லாமலும் இயங்கும்.'],yrs:['Years','ஆண்டுகள்'],mos:['Months','மாதங்கள்'],
+g_yi:['Young infant (under 2 months)','சிறு குழந்தை (2 மாதத்துக்குள்)'],g_inf:['Infant (2–11 months)','குழந்தை (2–11 மாதம்)'],g_tod:['Child (1–4 years)','சிறுவர் (1–4 வயது)'],g_ch:['Child (5–11 years)','சிறுவர் (5–11 வயது)'],g_teen:['Adolescent (12–17 years)','இளம்பருவம் (12–17 வயது)'],g_ad:['Adult (18–59 years)','பெரியவர் (18–59 வயது)'],g_sen:['Senior (60+ years)','முதியவர் (60+ வயது)'],g_unk:['Age not given','வயது குறிப்பிடப்படவில்லை'],
+ty_sc:['Sub-centre / Wellness Centre','துணை சுகாதார நிலையம்'],ty_phc:['Primary Health Centre (PHC)','ஆரம்ப சுகாதார நிலையம் (PHC)'],ty_chc:['Community Health Centre / Taluk hospital','சமுதாய சுகாதார நிலையம் / தாலுகா மருத்துவமனை'],ty_dh:['District / Medical college hospital','மாவட்ட / மருத்துவக் கல்லூரி மருத்துவமனை']});
+var QY=[['jaund','red',['Yellow palms or soles (jaundice)?','உள்ளங்கை அல்லது பாதம் மஞ்சளாக உள்ளதா?']],['suck','red',['Not sucking or feeding well?','பால் குடிக்கவில்லையா அல்லது சரியாக குடிக்கவில்லையா?']]],QS=[['stroke','red',['Sudden weakness on one side or trouble speaking?','ஒரு பக்கம் திடீர் பலவீனம் அல்லது பேச சிரமமா?']]];
+var TO=['sc','phc','chc','dh'],QU={sc:'health sub centre',phc:'primary health centre',chc:'government hospital',dh:'district government hospital'},fac=[];
+try{fac=JSON.parse(localStorage.getItem('gh_fac')||'[]')}catch(e){}
+function fsave(){try{localStorage.setItem('gh_fac',JSON.stringify(fac))}catch(e){}}
+function grp(m){return isNaN(m)?'unk':m<2?'yi':m<12?'inf':m<60?'tod':m<144?'ch':m<216?'teen':m<720?'ad':'sen'}
+function px(){var d=document.createElement('select');d.id='fu2';d.style.marginTop='6px';d.innerHTML='<option value="y">'+t('yrs')+'</option><option value="m">'+t('mos')+'</option>';$('fa').parentNode.appendChild(d)}
+function km(a,b,c,d){var p=Math.PI/180,x=Math.sin((c-a)*p/2),y=Math.sin((d-b)*p/2),z=x*x+Math.cos(a*p)*Math.cos(c*p)*y*y;return 12742*Math.asin(Math.sqrt(z))}
+function where(r){var big=r.level==='red'&&(S.P.preg||S.P.grp==='yi'||r.flags.indexOf('spo2')>=0),ty=r.level==='green'?'sc':r.level==='yellow'?'phc':big?'dh':'chc',ll=r.loc?r.loc.split(','):null,
+ fl=fac.filter(function(f){return TO.indexOf(f.ty)>=TO.indexOf(ty)}).map(function(f){f.d=(ll&&f.la!=null)?km(+ll[0],+ll[1],f.la,f.lo):null;return f}).sort(function(a,b){return(a.d==null)-(b.d==null)||a.d-b.d}).slice(0,3),
+ mu='https://www.google.com/maps/search/'+encodeURIComponent(QU[ty]+(ll?'':' near me'))+(ll?'/@'+r.loc+',13z':'');
+ return '<div class="card"><div class="sub"><b>'+t('grp')+':</b> '+t('g_'+S.P.grp)+'</div><div class="sub" style="margin-top:8px"><b>'+t('go')+':</b> '+t('ty_'+ty)+'</div>'+fl.map(function(f){return '<div style="margin-top:8px"><b>'+esc(f.n)+'</b>'+(f.d!=null?' · '+f.d.toFixed(1)+' km':'')+(f.ph?' <a href="tel:'+esc(f.ph)+'" target="_top">📞 '+esc(f.ph)+'</a>':'')+(f.la!=null?' <a href="https://www.google.com/maps/dir/?api=1&destination='+f.la+','+f.lo+'" target="_blank" rel="noopener">🧭</a>':'')+'</div>'}).join('')+'<a class="lk" href="'+mu+'" target="_blank" rel="noopener">🏥 '+t('near')+'</a></div>'}
+function fadd(){var n=$('xfn').value.trim();if(!n)return;var c=$('xll').value.split(','),la=parseFloat(c[0]),lo=parseFloat(c[1]);fac.push({n:n,ty:$('xty').value,ph:$('xph').value.trim(),la:isNaN(la)||isNaN(lo)?null:la,lo:isNaN(la)||isNaN(lo)?null:lo});fsave();paintRecs()}
+function fdel(i){fac.splice(i,1);fsave();paintRecs()}
+function fmgr(){var h='<details style="margin-top:12px"><summary><b>🏥 '+t('fh')+' ('+fac.length+')</b></summary>';
+ h+=fac.length?fac.map(function(f,i){return '<div class="st" style="margin-top:6px">'+esc(f.n)+' · '+t('ty_'+f.ty)+(f.ph?' · '+esc(f.ph):'')+' <button class="ghost" style="padding:4px 10px" onclick="fdel('+i+')">✕</button></div>'}).join(''):'<div class="st" style="margin-top:6px">'+t('fnone')+'</div>';
+ return h+'<input id="xfn" placeholder="'+t('fnm')+'" style="margin-top:8px"><input id="xph" placeholder="'+t('fph')+'" inputmode="tel" style="margin-top:6px"><input id="xll" placeholder="'+t('fll')+'" style="margin-top:6px"><select id="xty" style="margin-top:6px">'+TO.map(function(k){return '<option value="'+k+'">'+t('ty_'+k)+'</option>'}).join('')+'</select><button style="margin-top:8px" onclick="fadd()">'+t('fadd')+'</button></details>'}
+Object.assign(T,{bc:['Count breaths (1 min timer)','மூச்சை எண்ணு (1 நிமிடம்)'],bcd:['Counted','எண்ணிக்கை'],cl:['Possible cluster','நோய் கூட்டம் சந்தேகம்'],cls:['Alert the health centre (WhatsApp)','சுகாதார நிலையத்துக்கு தெரிவி (WhatsApp)'],hc:['Advice for the patient','நோயாளிக்கான அறிவுரை'],
+hc_g:['Rest, drink plenty of fluids and eat well. Come again in 2 days.','ஓய்வெடுங்கள், நிறைய நீர் அருந்துங்கள், நன்றாக சாப்பிடுங்கள். 2 நாட்களில் மீண்டும் வாருங்கள்.'],hc_y:['Go to the health centre today or tomorrow. Drink fluids and keep the patient resting.','இன்று அல்லது நாளை சுகாதார நிலையத்துக்குச் செல்லுங்கள். நீர் அருந்தி ஓய்வெடுக்கவும்.'],hc_r:['Go to the hospital right now. Do not wait. Call 108 if there is no transport.','உடனே மருத்துவமனைக்குச் செல்லுங்கள். காத்திருக்க வேண்டாம். வாகனம் இல்லையெனில் 108-ஐ அழையுங்கள்.'],
+hw_d:['Go at once if breathing is fast or hard, there are fits, the patient is very sleepy, or cannot drink.','மூச்சு வேகமாக அல்லது சிரமமாக இருந்தால், வலிப்பு, மிகுந்த தூக்கம் அல்லது குடிக்க முடியாவிட்டால் உடனே செல்லுங்கள்.'],hw_i:['Keep breastfeeding. Go at once if the baby feeds poorly, is very sleepy, has fits or fast breathing.','தாய்ப்பால் தொடருங்கள். குழந்தை சரியாக குடிக்கவில்லை, மிகுந்த தூக்கம், வலிப்பு அல்லது வேகமான மூச்சு இருந்தால் உடனே செல்லுங்கள்.'],hw_p:['Go at once if there is bleeding, severe headache, blurred vision, swelling of face, or the baby moves less.','இரத்தப்போக்கு, கடுமையான தலைவலி, பார்வை மங்கல், முகம் வீக்கம் அல்லது குழந்தை அசைவு குறைந்தால் உடனே செல்லுங்கள்.']});
+Object.assign(T,{btc:['Connect Bluetooth thermometer','புளூடூத் வெப்பமானியை இணை'],btn:['Bluetooth not supported. Use Chrome on Android.','புளூடூத் ஆதரவு இல்லை. Android Chrome பயன்படுத்தவும்.'],btw:['Connected. Take the reading now.','இணைக்கப்பட்டது. இப்போது அளவிடவும்.'],btf:['Could not connect','இணைக்க முடியவில்லை']});
+function btt(){var e=$('bts');if(!navigator.bluetooth){e.textContent=t('btn');return}
+ navigator.bluetooth.requestDevice({filters:[{services:['health_thermometer']}]}).then(function(d){return d.gatt.connect()}).then(function(g){return g.getPrimaryService('health_thermometer')}).then(function(s){return s.getCharacteristic('temperature_measurement')}).then(function(c){return c.startNotifications()}).then(function(c){e.textContent=t('btw');c.addEventListener('characteristicvaluechanged',function(ev){var v=ev.target.value,f=v.getUint8(0),m=v.getUint32(1,true)&16777215,x=v.getInt8(4);if(m&8388608)m-=16777216;var tc=m*Math.pow(10,x);if(f&1)tc=(tc-32)*5/9;$('vtp').value=tc.toFixed(1);e.textContent='🌡️ '+tc.toFixed(1)+' °C'})}).catch(function(){e.textContent=t('btf')})}
+Object.assign(T,{vc_m:['Speak your answer','பதிலைப் பேசுங்கள்'],vc_n:['Voice not supported. Use Chrome.','குரல் ஆதரவு இல்லை. Chrome பயன்படுத்தவும்.'],vc_l:['Listening… say Yes or No','கேட்கிறேன்… ஆம் அல்லது இல்லை என்று சொல்லுங்கள்'],vc_f:['Could not hear. Check internet and mic, then try again.','கேட்க முடியவில்லை. இணையம் மற்றும் மைக்கை சரிபார்த்து மீண்டும் முயலுங்கள்.'],vc_r:['Not clear. Say Yes or No again.','தெளிவாக இல்லை. ஆம் அல்லது இல்லை என்று மீண்டும் சொல்லுங்கள்.']});
+var YES=['yes','yeah','yep','haan','aam','aama','ama','ஆம்','ஆமாம்','ஆமா','உண்டு','இருக்கு','இருக்கிறது'],NO=['no','nope','illai','illa','ille','இல்லை','இல்ல','இல்லே','வேண்டாம்'];
+function sr(lang,cb,e){var C=window.SpeechRecognition||window.webkitSpeechRecognition;if(!C){e.textContent=t('vc_n');return}var r=new C();r.lang=lang;r.maxAlternatives=3;e.textContent='🎤 '+t('vc_l');
+ r.onresult=function(ev){var a=[];for(var i=0;i<ev.results[0].length;i++)a.push(ev.results[0][i].transcript.trim());cb(a)};
+ r.onerror=function(){e.textContent=t('vc_f')};try{r.start()}catch(x){e.textContent=t('vc_f')}}
+function vq(){var e=$('vs');sr(L==='en'?'en-IN':'ta-IN',function(a){var x=a.join(' ').toLowerCase(),w=x.split(/[\s,.!?]+/),y=w.some(function(k){return YES.indexOf(k)>=0})||/ஆம்|ஆமா/.test(x),n=w.some(function(k){return NO.indexOf(k)>=0})||/இல்ல/.test(x);if(y&&!n)ans(1);else if(n&&!y)ans(0);else e.textContent=x+' — '+t('vc_r')},e)}
+function qx(){var y=document.querySelector('.yn');if(y)y.insertAdjacentHTML('beforebegin','<button class="ghost" style="margin-bottom:10px" onclick="vq()">🎤 '+t('vc_m')+'</button><div class="sub" id="vs"></div>')}
+function px2(){['fn','fv'].forEach(function(id){var b=document.createElement('button');b.className='ghost';b.style.cssText='margin-top:6px;padding:6px 12px';b.textContent='🎤';b.onclick=function(){sr(L==='en'?'en-IN':'ta-IN',function(a){$(id).value=a[0]},{})};$(id).insertAdjacentElement('afterend',b)})}
+var bcn=0,bct=null;
+function bc(){if(bct)return;var e=$('bcs'),left=60;bcn=0;e.innerHTML='<button style="font-size:28px;padding:22px;width:100%;margin-top:8px" onclick="bcn++;this.textContent=bcn;if(navigator.vibrate)navigator.vibrate(20)">0</button><div id="bcl" class="sub">60 s</div>';
+ bct=setInterval(function(){left--;var l=$('bcl');if(!l){clearInterval(bct);bct=null;return}l.textContent=left+' s';if(left<=0){clearInterval(bct);bct=null;$('vrr').value=bcn;l.textContent=t('bcd')+': '+bcn;if(navigator.vibrate)navigator.vibrate([200,100,200])}},1000)}
+function cl(){var c={},h='';recs.forEach(function(r){if(r.ts&&r.level!=='green'&&r.village!=='-'&&now()-r.ts<2592e5){var k=r.village.toLowerCase(),o=c[k]=c[k]||{v:r.village,n:0,f:{}};o.n++;r.flags.forEach(function(f){o.f[f]=(o.f[f]||0)+1})}});
+ Object.keys(c).forEach(function(k){var o=c[k];if(o.n>=3){var top=Object.keys(o.f).sort(function(a,b){return o.f[b]-o.f[a]})[0],m='Gramam alert: '+o.n+' yellow/red cases in '+o.v+' within 3 days'+(top?'. Common sign: '+flagTxt(top):'');h+='<div class="card" style="border:2px solid #c62828;margin-top:10px"><b>⚠️ '+t('cl')+': '+esc(o.v)+' · '+o.n+'</b><div class="sub">'+(top?flagTxt(top):'')+'</div><a class="lk" href="https://wa.me/?text='+encodeURIComponent(m)+'" target="_blank" rel="noopener">💬 '+t('cls')+'</a></div>'}});return h}
+function home(r){var c=t('hc_'+{green:'g',yellow:'y',red:'r'}[r.level]),w=t(S.P.preg?'hw_p':S.P.am<12?'hw_i':'hw_d');
+ return '<div class="card"><div class="sub"><b>'+t('hc')+'</b></div><div style="margin-top:6px">'+c+'</div><div style="margin-top:6px">'+w+'</div><button class="ghost" style="margin-top:10px" onclick="speak(\''+(c+' '+w).replace(/'/g,'')+'\')">🔊 '+t('sv')+'</button></div>'}
+function fdone(i){recs[i].done=true;save();paintRecs()}
+function t(k){return T[k][L==='en'?0:1]}
+var Q=[
+['breath','red',['Difficulty breathing?','மூச்சுத் திணறல் உள்ளதா?']],
+['chest','red',['Chest pain?','நெஞ்சு வலி உள்ளதா?']],
+['conf','red',['Confused, very drowsy or fainted?','குழப்பம், அதிக தூக்கம் அல்லது மயக்கம் உள்ளதா?']],
+['drink','red',['Unable to drink, or vomiting again and again?','குடிக்க முடியவில்லையா அல்லது தொடர்ந்து வாந்தி வருகிறதா?']],
+['fever','yellow',['Fever for more than 3 days?','3 நாட்களுக்கு மேல் காய்ச்சல் உள்ளதா?']],
+['cough','yellow',['Cough for more than 2 weeks?','2 வாரங்களுக்கு மேல் இருமல் உள்ளதா?']]];
+var QP=[
+['bleed','red',['Bleeding from the vagina?','பிறப்புறுப்பில் இரத்தப்போக்கு உள்ளதா?']],
+['head','red',['Severe headache or blurred vision?','கடுமையான தலைவலி அல்லது பார்வை மங்கல் உள்ளதா?']],
+['move','red',['Baby moving less than usual?','குழந்தையின் அசைவு வழக்கத்தை விட குறைவா?']],
+['swell','yellow',['Swelling of face or hands?','முகம் அல்லது கைகளில் வீக்கம் உள்ளதா?']]];
+function qs(){return (S.P.preg?QP:[]).concat(S.P.child?QC:[],S.P.grp==='yi'?QY:[],S.P.grp==='sen'?QS:[],Q)}
+function paintTop(){$('ttl').textContent=t('ttl');$('sb').textContent=t('sb');$('len').className=L==='en'?'on':'';$('lta').className=L==='ta'?'on':'';
+ var n=$('net');n.className='net'+(online?'':' off');$('nt').textContent=online?t('on'):t('off');$('rh').textContent=t('rh');$('sync').textContent=t('sy');
+ $('ns').options[0].text=L==='en'?'Online':'இணையம்';$('ns').options[1].text=L==='en'?'Offline':'இல்லை'}
+function speak(s){try{var u=new SpeechSynthesisUtterance(s);u.lang=L==='en'?'en-IN':'ta-IN';speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
+function R(){var h='',a=$('app');
+ if(S.scr==='p'){h='<div class="card"><h2>'+t('pt')+'</h2><label>'+t('nm')+'</label><input id="fn"><div class="row"><div><label>'+t('ag')+'</label><input id="fa" type="number" inputmode="numeric"></div><div><label>'+t('vl')+'</label><input id="fv"></div></div><label>'+t('pg')+'</label><select id="fp"><option value="0">'+t('no')+'</option><option value="1">'+t('yes')+'</option></select><button style="margin-top:14px" onclick="go1()">'+t('st')+'</button></div>'}
+ else if(S.scr==='q'){var q=qs(),c=q[S.qi],tx=c[2][L==='en'?0:1];
+  h='<div class="card"><div class="bar"><i style="width:'+(S.qi/q.length*100)+'%"></i></div><div class="sub">'+(S.qi+1)+' / '+q.length+' · '+esc(S.P.name)+'</div><div class="q">'+tx+'</div><button class="ghost" style="margin-bottom:10px" onclick="speak(\''+tx.replace(/'/g,'')+'\')">🔊 '+t('sv')+'</button><div class="yn"><button class="no" onclick="ans(0)">'+t('no')+'</button><button class="yes" onclick="ans(1)">'+t('yes')+'</button></div></div>'}
+ else if(S.scr==='v'){h='<div class="card"><h2>'+t('vt')+'</h2><div class="row"><div><label>'+t('tp')+'</label><input id="vtp" type="number" step="0.1" inputmode="decimal"></div><div><label>'+t('sp')+'</label><input id="vsp" type="number" inputmode="numeric"></div></div><div class="row" style="margin-top:14px"><button class="ghost" onclick="fin(1)">'+t('skip')+'</button><button onclick="fin(0)">'+t('res')+'</button></div></div>'}
+ else{var r=S.R,k={green:'g',yellow:'y',red:'r'}[r.level],ic={green:'🟢',yellow:'🟡',red:'🔴'}[r.level];
+  h='<div class="res '+r.level+'"><div class="ic">'+ic+'</div><h2>'+t(k)+'</h2><div class="sub" style="color:inherit">'+(r.flags.length?t('why')+': '+r.flags.map(function(i){return flagTxt(i)}).join('; '):t('none'))+'</div></div><div class="card"><div class="sub">'+(online?t('sd'):t('sl'))+'</div><div class="row" style="margin-top:10px"><button class="ghost" onclick="speak(\''+t(k).replace(/'/g,'')+'\')">🔊 '+t('sv')+'</button><button onclick="nw()">'+t('nw')+'</button></div></div>'}
+ a.innerHTML=h;if(S.scr==='r'&&S.cur)extra();if(S.scr==='v')vx();if(S.scr==='p'){px();px2()}if(S.scr==='q')qx()}
+function flagTxt(i){if(i==='spo2')return'SpO₂';if(i==='rr')return t('rr');if(i==='temp')return t('tp');var all=Q.concat(QP,QC,QY,QS);for(var j=0;j<all.length;j++)if(all[j][0]===i)return all[j][2][L==='en'?0:1].replace('?','').replace('?','');return i}
+function go1(){var n=$('fn').value.trim();if(!n){$('fn').focus();return}S.P={name:n,age:$('fa').value||'-',village:$('fv').value||'-',preg:$('fp').value==='1',child:false};var u=$('fu2')?$('fu2').value:'y',v=parseFloat($('fa').value);S.P.am=isNaN(v)?NaN:(u==='m'?v:v*12);S.P.child=S.P.am<60;S.P.grp=grp(S.P.am);if(!isNaN(v))S.P.age=$('fa').value+(u==='m'?' mo':' y');if(S.P.am<144)S.P.preg=false;S.qi=0;S.ans={};S.scr='q';R()}
+function ans(y){var q=qs();S.ans[q[S.qi][0]]=y;S.qi++;if(S.qi>=q.length)S.scr='v';R()}
+function fin(skip){var rr=(skip||!$('vrr'))?NaN:parseFloat($('vrr').value),tp=skip?NaN:parseFloat($('vtp').value),sp=skip?NaN:parseFloat($('vsp').value),flags=[],lv='green';
+ qs().forEach(function(c){if(S.ans[c[0]]){flags.push(c[0]);if(c[1]==='red')lv='red';else if(lv!=='red')lv='yellow'}});
+ if(sp<92){flags.push('spo2');lv='red'}else if(sp<95){flags.push('spo2');if(lv!=='red')lv='yellow'}
+ if(tp>=40||(S.P.grp==='yi'&&(tp>=37.5||tp<35.5))){flags.push('temp');lv='red'}else if(tp>=38.5){flags.push('temp');if(lv!=='red')lv='yellow'}
+ var lim={yi:60,inf:50,tod:40}[S.P.grp]||30;if(rr>=lim){flags.push('rr');if(S.P.grp==='yi')lv='red';else if(lv!=='red')lv='yellow'}S.R={level:lv,flags:flags};
+ recs.push({name:S.P.name,age:S.P.age,village:S.P.village,level:lv,flags:flags,time:new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}),synced:online,adv:online?lv:'',ts:Date.now(),fu:Date.now()+FU[lv]*864e5,vt:{tp:tp,sp:sp,rr:rr}});S.cur=recs[recs.length-1];save();S.scr='r';R();paintRecs()}
+function nw(){S.scr='p';R()}
+function paintRecs(){var h=recs.length?recs.slice().reverse().map(function(r){return '<div class="rec"><b>'+esc(r.name)+'</b>, '+esc(r.age)+' · '+esc(r.village)+'<span class="tag '+r.level+'">'+r.level.toUpperCase()+'</span><div class="st">'+r.time+' · '+(r.synced?t('sn'):t('pd'))+'</div>'+(r.adv?'<div>'+t('ag_'+{green:'g',yellow:'y',red:'r'}[r.adv])+'</div>':'')+'</div>'}).join(''):'<div class="sub">'+t('ne')+'</div>';
+ $('recs').innerHTML=cl()+due()+h;$('sync').disabled=!recs.some(function(r){return!r.synced})}
+$('ns').onchange=function(){online=$('ns').value==='1';paintTop()};
+$('sync').onclick=function(){if(!online)return;recs.forEach(function(r){if(!r.synced){r.synced=true;r.adv=r.level}});save();paintRecs()};
+$('len').onclick=function(){L='en';all()};$('lta').onclick=function(){L='ta';all()};
+function all(){var s=S.scr,keep={};if(s==='p'&&$('fn')){keep={n:$('fn').value,a:$('fa').value,v:$('fv').value,p:$('fp').value}}paintTop();R();if(keep.n!==undefined){$('fn').value=keep.n;$('fa').value=keep.a;$('fv').value=keep.v;$('fp').value=keep.p}paintRecs()}
+all();
+</script>
+</body>
+</html>
